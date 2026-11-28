@@ -35,4 +35,15 @@ export class AuthStore {
             this._currentUser.set(null);
         }
     }
+
+    async logout(): Promise<void> {
+        try {
+            await firstValueFrom(this.authApi.logout());
+        } catch {
+            // Local logout must succeed even when the server call fails.
+        } finally {
+            this._accessToken.set(null);
+            this._currentUser.set(null);
+        }
+    }
 }

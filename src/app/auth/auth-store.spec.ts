@@ -10,6 +10,7 @@ describe('AuthStore', () => {
     login: ReturnType<typeof vi.fn>;
     refresh: ReturnType<typeof vi.fn>;
     me: ReturnType<typeof vi.fn>;
+    logout: ReturnType<typeof vi.fn>;
   };
 
   const user: User = { id: 1, email: 'a@gmail.com', username: 'alice' };
@@ -19,7 +20,8 @@ describe('AuthStore', () => {
     authApi = {
       login: vi.fn(),
       refresh: vi.fn(),
-      me: vi.fn()
+      me: vi.fn(),
+      logout: vi.fn()
     };
     TestBed.configureTestingModule({
       providers: [{ provide: AuthApi, useValue: authApi }],
@@ -68,5 +70,28 @@ describe('AuthStore', () => {
     expect(store.currentUser()).toBe(null);
     expect(store.accessToken()).toBe(null);
     expect(store.isAuthenticated()).toBe(false);
+  });
+
+  it('should clear the access token and user on logout', async () => {
+    authApi.login.mockReturnValue(of({ accessToken: 'token' }));
+    authApi.me.mockReturnValue(of(user));
+    await store.login(credentials);
+
+    authApi.logout.mockReturnValue(of(undefined));
+    await store.logout();
+    expect(authApi.logout).toHaveBeenCalledOnce();
+    expect(store.currentUser()).toBe(null);
+    expect(store.accessToken()).toBe(null);
+  });
+
+  it('should clear the access token and user on logout even if logout fails', async () => {
+    authApi.login.mockReturnValue(of({ accessToken: 'token' }));
+    authApi.me.mockReturnValue(of(user));
+    await store.login(credentials);
+
+    authApi.logout.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    await expect(store.logout()).resolves.toBeUndefined();
+    expect(store.currentUser()).toBe(null);
+    expect(store.accessToken()).toBe(null);
   });
 });

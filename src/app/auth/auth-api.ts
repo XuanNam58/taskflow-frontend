@@ -32,4 +32,8 @@ export class AuthApi {
   me(): Observable<User> {
     return this.http.get<User>('/api/users/me');
   }
+
+  logout(): Observable<void> {
+    return this.http.post<void>('/api/auth/logout', null);
+  }
 }

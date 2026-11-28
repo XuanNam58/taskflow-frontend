@@ -1,5 +1,6 @@
 @if (authStore.currentUser(); as user) {
     <p>Welcome, {{ user.username }}!</p>
+    <button (click)="logout()">Logout</button>
 } @else {
     <a routerLink="/login">Login</a>
 }
