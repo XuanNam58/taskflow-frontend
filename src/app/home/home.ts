@@ -1,9 +1,9 @@
 import { Component, inject } from '@angular/core';
 import { AuthStore } from '../auth/auth-store';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 
 @Component({
-  imports: [RouterLink],
+  imports: [],
   selector: 'app-home',
   styleUrl: './home.scss',
   templateUrl: './home.html',
