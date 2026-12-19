@@ -42,8 +42,12 @@ export class AuthStore {
         } catch {
             // Local logout must succeed even when the server call fails.
         } finally {
-            this._accessToken.set(null);
-            this._currentUser.set(null);
+            this.clearSession();
         }
+    }
+
+    clearSession(): void {
+        this._accessToken.set(null);
+        this._currentUser.set(null);
     }
 }

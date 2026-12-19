@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { email, form, required, FormField, FormRoot } from '@angular/forms/signals';
 import { LoginRequest } from '../auth-api';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -14,6 +14,17 @@ export class Login {
   private readonly authStore = inject(AuthStore);
   private readonly router = inject(Router);
   readonly returnUrl = input<string>();
+  readonly reason = input<string>();
+  protected readonly reasonMessage = computed(() => {
+    switch (this.reason()) {
+      case 'expired':
+        return 'Your session has expired. Please log in again.';
+      case 'disabled':
+        return 'Your account has been disabled.';
+      default:
+        return undefined;
+    }
+  });
 
   loginModel = signal<LoginRequest>({
     email: '',

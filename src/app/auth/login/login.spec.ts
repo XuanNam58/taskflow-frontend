@@ -103,4 +103,14 @@ describe('Login', () => {
       expect(navigateByUrl).toHaveBeenCalledWith('/');
     },
   );
+
+  it.each([
+    ['expired', 'Your session has expired'],
+    ['disabled', 'Your account has been disabled'],
+  ])('should show the %s message', async (reason, message) => {
+    fixture.componentRef.setInput('reason', reason);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role=status]').textContent).toContain(message);
+  });
 });
