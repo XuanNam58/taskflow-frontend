@@ -100,20 +100,21 @@ inside `catchError` throws `NG0203`.
 ```
 send request with the current token
 on error:
-  A. 401 AUTH_003, URL is not /api/auth/login or /api/auth/refresh, request not RETRIED
+  A. 401 AUTH_003, URL is not /api/auth/login or /api/auth/refresh
        → store.refreshAccessToken()
-       → re-send with the new token and context RETRIED = true
+       → re-send once with the new token through next(...)
        → if the refresh rejects: session end, reason from the refresh error
   B. session end = refresh rejected | retried request got 401 | 401 AUTH_002 | 403 AUTH_007
        if store.isAuthenticated() and URL is not under /api/auth/:
          store.clearSession()
          router.navigate(['/login'], { queryParams: { reason, returnUrl: router.url } })
-       rethrow the ORIGINAL error
+       rethrow the ORIGINAL error, never the refresh error; a failed retry rethrows its own error
   C. anything else → rethrow unchanged
 reason = 'disabled' when the code is AUTH_007 (also when it came from the refresh), else 'expired'
 ```
 
-`RETRIED` is an `HttpContextToken<boolean>` defaulting to `false`.
+No "already retried" flag is needed: `next(...)` passes the request on to the rest of the chain, not back through
+this interceptor, so a failed retry cannot trigger a second refresh.
 
 Scope rules:
 - No refresh for `/api/auth/login` and `/api/auth/refresh` (a refresh of `/refresh` would loop).
@@ -224,5 +225,5 @@ Browser check (task 5), because unit tests set inputs directly and cannot prove 
    Home's logged-out branch. Tests G1, G2, L2, L3, existing Login test updated.
 3. Session end: `clearSession()`, interceptor parts B and C, `Login` `reason`. Tests I4–I7, I10, L1.
 4. Refresh: `refreshAccessToken()`, `restoreSession()` reuses it, `logout()` awaits a pending refresh, interceptor
-   part A with `RETRIED`. Tests S3–S5, I1–I3, I8, I9. **Cut first if late.**
+   part A. Tests S3–S5, I1–I3, I8, I9. **Cut first if late.**
 5. Browser check, full suite, build, PR.

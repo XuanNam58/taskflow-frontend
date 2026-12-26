@@ -15,7 +15,7 @@
 - Backend contract unchanged. `POST /api/auth/logout`: no body, needs the access token and the cookie, returns `204`.
 - `AuthStore` never injects `Router`. Navigation lives in the interceptor, `authGuard`, `Login` and `Home`.
 - The interceptor ends a session only when `store.isAuthenticated()` is `true` and the URL is not under `/api/auth/`.
-- The interceptor always rethrows the **original** `HttpErrorResponse`.
+- The interceptor always rethrows the **original** `HttpErrorResponse`, never the refresh error. A failed retry rethrows its own error.
 - `inject()` is called synchronously at the top of the interceptor and the guard, never inside a callback (`NG0203`).
 - Relative URLs (`/api/...`). Singletons use `@Service()` and `inject()`. No `standalone: true`, no explicit `OnPush`.
 - No `any`. Native control flow. Must pass AXE / WCAG AA (real `<button>`, visible text, status messages in `role="status"`).
@@ -225,13 +225,12 @@ git commit -m "feat(auth): end the session on AUTH_002 and AUTH_007"
 
 *Deduplication lives in the store.* Three requests can expire together. Each asks the store for a new token; only the first starts `/refresh`, the others get **the same Promise**. When it settles, `refreshing` goes back to `null` so a later expiry can refresh again. The backend rotates the cookie on every refresh, so a second concurrent `/refresh` would carry the old cookie and fail with `AUTH_006`.
 
-*Retry lives in the interceptor.* On `AUTH_003` it turns the Promise into an Observable with `from(...)`, then `switchMap`s to `next(...)` with the new token. The retried request carries an `HttpContextToken` flag, so if it fails with 401 again the interceptor does not refresh a second time — it ends the session.
+*Retry lives in the interceptor.* On `AUTH_003` it turns the Promise into an Observable with `from(...)`, then `switchMap`s to `next(...)` with the new token. `next(...)` passes the request on to the rest of the chain, not back through this interceptor, so a retry that fails with 401 cannot refresh a second time. Its own `catchError` ends the session.
 
 `refreshAccessToken()` rejects **without** clearing state (spec Decision 5). If it cleared first, `isAuthenticated()` would already be `false` when the interceptor checks it, and the user would never reach `/login`.
 
 **Read:**
 - Spec › *Interceptor* part A and *AuthStore* (search "### AuthStore"); Decisions 2, 5, 7.
-- angular.dev › *Guide › HTTP › Interceptors* → section *Request and response metadata*, subsections *Defining context tokens* and *Setting context tokens when making a request* (`/guide/http/interceptors#request-and-response-metadata`).
 - rxjs.dev › API `from` (`https://rxjs.dev/api/index/function/from`) and `switchMap` (`https://rxjs.dev/api/operators/switchMap`) — first example of each.
 - MDN › *Nullish coalescing assignment (`??=`)* (`https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing_assignment`).
 
@@ -242,15 +241,13 @@ git commit -m "feat(auth): end the session on AUTH_002 and AUTH_007"
 
 ```ts
 AuthStore.refreshAccessToken(): Promise<string>   // shared while in flight; rejects with the original error, state untouched
-// auth-interceptor.ts
-const RETRIED = new HttpContextToken<boolean>(() => false);
 ```
 
 **Behaviour:**
 - `refreshAccessToken`: `refreshing ??=` an async function that awaits `AuthApi.refresh()`, sets the token, returns it; `finally` resets `refreshing` to `null`.
 - `restoreSession`: replace its own `refresh()` call with `refreshAccessToken()`. Its `catch` already clears.
 - `logout`: before calling the API, `await` a pending `refreshing`, ignoring its outcome (`.catch(() => {})`).
-- Interceptor part A: `401 AUTH_003`, URL not `/api/auth/login` or `/api/auth/refresh`, `req.context.get(RETRIED)` is `false` → refresh, re-send with the new `Bearer` and `RETRIED` `true`. If the refresh rejects → `endSession(code of the refresh error)` and rethrow the **original** `AUTH_003` error. If the retried request fails with 401 → end the session with `reason: 'expired'`, rethrow.
+- Interceptor part A: `401 AUTH_003`, URL not `/api/auth/login` or `/api/auth/refresh` → refresh, re-send with the new `Bearer`. If the refresh rejects (a `catchError` placed **before** `switchMap`, so it sees only refresh errors) → `endSession(code of the refresh error)` and rethrow the **original** `AUTH_003` error. If the retried request fails (a `catchError` on `next(...)` **inside** `switchMap`): 401 → end the session with `reason: 'expired'`; `403 AUTH_007` → `reason: 'disabled'`; anything else leaves the session alone. Rethrow the retry's error.
 
 - [ ] **Step 1: Store tests.** Hold `refresh` open with a `Subject` so two calls overlap: `const pending = new Subject<AccessTokenResponse>(); authApi.refresh.mockReturnValue(pending)`; later `pending.next({ accessToken: 'new' }); pending.complete()`.
 
@@ -272,7 +269,7 @@ const RETRIED = new HttpContextToken<boolean>(() => false);
   | I8 | `/api/auth/logout` → `401 AUTH_003`, `refreshAccessToken` → `'new'` | the logout request is re-sent with `Bearer new` |
   | I9 | `refreshAccessToken` rejects with `403 AUTH_007` | `navigate` with `reason: 'disabled'` |
 
-- [ ] **Step 4: Red, implement, green.** Prove I2: temporarily skip the `RETRIED` check → I2 fails (a second refresh). Restore.
+- [ ] **Step 4: Red, implement, green.** Prove I2: temporarily remove the `catchError` inside `switchMap` → I2 fails (the session is not ended). Restore.
 - [ ] **Step 5: Full suite green** (39), commit:
 
 ```bash
