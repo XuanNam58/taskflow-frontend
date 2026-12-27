@@ -16,6 +16,7 @@
 - `AuthStore` never injects `Router`. Navigation lives in the interceptor, `authGuard`, `Login` and `Home`.
 - The interceptor ends a session only when `store.isAuthenticated()` is `true` and the URL is not under `/api/auth/`.
 - The interceptor always rethrows the **original** `HttpErrorResponse`, never the refresh error. A failed retry rethrows its own error.
+- The interceptor never sends the access token to `/api/auth/login` or `/api/auth/refresh`: the backend rejects an expired Bearer token even on public endpoints.
 - `inject()` is called synchronously at the top of the interceptor and the guard, never inside a callback (`NG0203`).
 - Relative URLs (`/api/...`). Singletons use `@Service()` and `inject()`. No `standalone: true`, no explicit `OnPush`.
 - No `any`. Native control flow. Must pass AXE / WCAG AA (real `<button>`, visible text, status messages in `role="status"`).
@@ -37,7 +38,7 @@
 | `src/app/auth/login/login.ts`, `login.html`, `login.spec.ts` | `returnUrl` + `isSafe` (2); `reason` message (3) | 2, 3 |
 | `src/app/auth/auth-interceptor.ts` + `.spec.ts` | session end (3); refresh and retry (4) | 3, 4 |
 
-Expected suite size: 15 now → 18 after Task 1 → 23 after Task 2 → 31 after Task 3 → 39 after Task 4.
+Expected suite size: 15 now → 18 after Task 1 → 23 after Task 2 → 31 after Task 3 → 40 after Task 4 → 42 after the fix found in Task 5.
 
 ---
 
@@ -64,24 +65,24 @@ AuthStore.logout(): Promise<void>       // never rejects; token and user are nul
 - `AuthStore.logout`: call `AuthApi.logout()`; whether it succeeds or fails, set token and user to `null`; resolve.
 - `Home`: a `<button type="button">` with text `Logout`, shown in the logged-in branch. On click: `await authStore.logout()`, then `router.navigate(['/login'])`. **Keep** the `@else` login link in this task; Task 2 removes it once the guard exists.
 
-- [ ] **Step 1: Store tests first** in `auth-store.spec.ts`. Add `logout: vi.fn()` to the `authApi` mock. To start from a logged-in state, run a successful `store.login(...)` first (reuse test 1's setup).
+- [x] **Step 1: Store tests first** in `auth-store.spec.ts`. Add `logout: vi.fn()` to the `authApi` mock. To start from a logged-in state, run a successful `store.login(...)` first (reuse test 1's setup).
 
   | # | Given | When | Then |
   |---|---|---|---|
   | S1 | logged in; `logout` → `of(undefined)` | `await store.logout()` | `authApi.logout` called once; `accessToken()` `null`; `currentUser()` `null` |
   | S2 | logged in; `logout` → `throwError(() => new HttpErrorResponse({ status: 0 }))` | `store.logout()` | resolves (`await expect(...).resolves.toBeUndefined()`); token and user `null` |
 
-- [ ] **Step 2: Run, expect red** (`store.logout is not a function`). Add `AuthApi.logout()` and `AuthStore.logout()`. Run, expect green.
-- [ ] **Step 3: Prove S2.** Temporarily remove your `catch` → S2 red, S1 still green. Restore.
-- [ ] **Step 4: Home test.** In `home.spec.ts`, replace the real store with a fake: `authStore = { currentUser: signal<User | null>(user), logout: vi.fn().mockResolvedValue(undefined) }` and `{ provide: AuthStore, useValue: authStore }`, keep `provideRouter([])`, spy `navigate` the same way as `login.spec.ts`.
+- [x] **Step 2: Run, expect red** (`store.logout is not a function`). Add `AuthApi.logout()` and `AuthStore.logout()`. Run, expect green.
+- [x] **Step 3: Prove S2.** Temporarily remove your `catch` → S2 red, S1 still green. Restore.
+- [x] **Step 4: Home test.** In `home.spec.ts`, replace the real store with a fake: `authStore = { currentUser: signal<User | null>(user), logout: vi.fn().mockResolvedValue(undefined) }` and `{ provide: AuthStore, useValue: authStore }`, keep `provideRouter([])`, spy `navigate` the same way as `login.spec.ts`.
 
   | # | Given | When | Then |
   |---|---|---|---|
   | H1 | `currentUser` is a user | click the `Logout` button, `await fixture.whenStable()` | `authStore.logout` called; `navigate` called with `['/login']` |
 
   Hint: find the button with `fixture.nativeElement.querySelector('button')`. If the assertion on `navigate` runs before the `await` inside your click handler finishes, `whenStable()` is what waits for it.
-- [ ] **Step 5: Run, expect red** (no button). Implement the button and handler. Green.
-- [ ] **Step 6: Full suite green** (18), then commit:
+- [x] **Step 5: Run, expect red** (no button). Implement the button and handler. Green.
+- [x] **Step 6: Full suite green** (18), then commit:
 
 ```bash
 git add src/app/auth/auth-api.ts src/app/auth/auth-store.ts src/app/auth/auth-store.spec.ts src/app/home/home.ts src/app/home/home.html src/app/home/home.spec.ts
@@ -125,15 +126,15 @@ function isSafe(url: string | undefined): url is string
 - `Login` after a successful login: `router.navigateByUrl(isSafe(returnUrl) ? returnUrl : '/')`. `navigate(['/'])` is gone.
 - `Home`: remove the `@else` branch; the guard guarantees a user.
 
-- [ ] **Step 1: Guard tests** in `auth-guard.spec.ts`. Fake store `{ isAuthenticated: signal(false) }`, `provideRouter([])`. Call the guard inside an injection context: `TestBed.runInInjectionContext(() => authGuard(route, state))`, with `const route = {} as ActivatedRouteSnapshot` and `const state = { url: '/tasks' } as RouterStateSnapshot`.
+- [x] **Step 1: Guard tests** in `auth-guard.spec.ts`. Fake store `{ isAuthenticated: signal(false) }`, `provideRouter([])`. Call the guard inside an injection context: `TestBed.runInInjectionContext(() => authGuard(route, state))`, with `const route = {} as ActivatedRouteSnapshot` and `const state = { url: '/tasks' } as RouterStateSnapshot`.
 
   | # | Given | Then |
   |---|---|---|
   | G1 | `isAuthenticated` `true` | result is `true` |
   | G2 | `isAuthenticated` `false` | result is a `UrlTree`; `TestBed.inject(Router).serializeUrl(result)` equals `'/login?returnUrl=%2Ftasks'` |
 
-- [ ] **Step 2: Red, implement, green.** Add the route guard and `withComponentInputBinding()`.
-- [ ] **Step 3: Login tests.** Change the spy from `navigate` to `navigateByUrl`. Update the existing "navigate home" test to expect `navigateByUrl('/')`. Then:
+- [x] **Step 2: Red, implement, green.** Add the route guard and `withComponentInputBinding()`.
+- [x] **Step 3: Login tests.** Change the spy from `navigate` to `navigateByUrl`. Update the existing "navigate home" test to expect `navigateByUrl('/')`. Then:
 
   | # | Given | When | Then |
   |---|---|---|---|
@@ -141,9 +142,9 @@ function isSafe(url: string | undefined): url is string
   | L3 | `it.each(['//evil.com', '/login?reason=expired'])` as `returnUrl`, login resolves | submit valid form | `navigateByUrl` called with `'/'` |
 
   Hint: `fixture.componentRef.setInput('returnUrl', value)` then `await fixture.whenStable()` before submitting.
-- [ ] **Step 4: Red, implement, green.** Prove L3: temporarily make `isSafe` return `true` always → both L3 cases red. Restore.
-- [ ] **Step 5: Remove Home's `@else` branch.** `RouterLink` may become unused in `home.ts` imports; remove it if so.
-- [ ] **Step 6: Full suite green** (23), `npx ng build` succeeds, commit:
+- [x] **Step 4: Red, implement, green.** Prove L3: temporarily make `isSafe` return `true` always → both L3 cases red. Restore.
+- [x] **Step 5: Remove Home's `@else` branch.** `RouterLink` may become unused in `home.ts` imports; remove it if so.
+- [x] **Step 6: Full suite green** (23), `npx ng build` succeeds, commit:
 
 ```bash
 git add src/app/auth/auth-guard.ts src/app/auth/auth-guard.spec.ts src/app/app.routes.ts src/app/app.config.ts src/app/auth/login/login.ts src/app/auth/login/login.spec.ts src/app/home/home.ts src/app/home/home.html src/app/home/home.spec.ts
@@ -178,8 +179,8 @@ Structure this so Task 4 plugs in: put the session-end logic in one small functi
 - Anything else → rethrow unchanged.
 - `Login`: `reason() === 'expired'` → `Your session has expired. Please log in again.`; `'disabled'` → `Your account has been disabled.`; shown in `<p role="status">` above the form; any other value shows nothing. A `computed()` mapping `reason` to the message keeps the template simple.
 
-- [ ] **Step 1: `clearSession()`** in the store. One line each for token and user. (No dedicated test: every interceptor test below asserts it is called, and Task 4 relies on it.)
-- [ ] **Step 2: Interceptor tests** in a **new** `describe('session end', ...)` block in `auth-interceptor.spec.ts`, with its own `beforeEach` and providers. The existing `describe` keeps the real store.
+- [x] **Step 1: `clearSession()`** in the store. One line each for token and user. (No dedicated test: every interceptor test below asserts it is called, and Task 4 relies on it.)
+- [x] **Step 2: Interceptor tests** in a **new** `describe('session end', ...)` block in `auth-interceptor.spec.ts`, with its own `beforeEach` and providers. The existing `describe` keeps the real store.
 
   Fake store, so the interceptor can be tested without a real login:
   ```ts
@@ -202,15 +203,15 @@ Structure this so Task 4 plugs in: put the session-end logic in one small functi
   | I7 | `isAuthenticated.set(false)`; `/api/tasks` → `401 AUTH_002` | `navigate` not called |
   | I10 | authenticated; two requests `/api/a` and `/api/b`, both → `401 AUTH_002` | `navigate` called **once** |
 
-- [ ] **Step 3: Red, implement, green.** Prove I7: temporarily drop the `isAuthenticated()` condition → I7 and I10 red. Restore.
-- [ ] **Step 4: Login reason test.**
+- [x] **Step 3: Red, implement, green.** Prove I7: temporarily drop the `isAuthenticated()` condition → I7 and I10 red. Restore.
+- [x] **Step 4: Login reason test.**
 
   | # | Given | Then |
   |---|---|---|
   | L1 | `it.each([['expired', 'Your session has expired'], ['disabled', 'Your account has been disabled']])`: `setInput('reason', value)`, `whenStable()` | `[role="status"]` text contains the message |
 
   The existing tests count `[role="alert"]`; a `role="status"` element does not change those counts.
-- [ ] **Step 5: Red, implement, green. Full suite green** (31), commit:
+- [x] **Step 5: Red, implement, green. Full suite green** (31), commit:
 
 ```bash
 git add src/app/auth/auth-store.ts src/app/auth/auth-interceptor.ts src/app/auth/auth-interceptor.spec.ts src/app/auth/login/login.ts src/app/auth/login/login.html src/app/auth/login/login.spec.ts
@@ -249,7 +250,7 @@ AuthStore.refreshAccessToken(): Promise<string>   // shared while in flight; rej
 - `logout`: before calling the API, `await` a pending `refreshing`, ignoring its outcome (`.catch(() => {})`).
 - Interceptor part A: `401 AUTH_003`, URL not `/api/auth/login` or `/api/auth/refresh` → refresh, re-send with the new `Bearer`. If the refresh rejects (a `catchError` placed **before** `switchMap`, so it sees only refresh errors) → `endSession(code of the refresh error)` and rethrow the **original** `AUTH_003` error. If the retried request fails (a `catchError` on `next(...)` **inside** `switchMap`): 401 → end the session with `reason: 'expired'`; `403 AUTH_007` → `reason: 'disabled'`; anything else leaves the session alone. Rethrow the retry's error.
 
-- [ ] **Step 1: Store tests.** Hold `refresh` open with a `Subject` so two calls overlap: `const pending = new Subject<AccessTokenResponse>(); authApi.refresh.mockReturnValue(pending)`; later `pending.next({ accessToken: 'new' }); pending.complete()`.
+- [x] **Step 1: Store tests.** Hold `refresh` open with a `Subject` so two calls overlap: `const pending = new Subject<AccessTokenResponse>(); authApi.refresh.mockReturnValue(pending)`; later `pending.next({ accessToken: 'new' }); pending.complete()`.
 
   | # | Given | When | Then |
   |---|---|---|---|
@@ -258,8 +259,8 @@ AuthStore.refreshAccessToken(): Promise<string>   // shared while in flight; rej
   | S5 | `refresh` held open, `logout` → `of(undefined)` | `out = store.logout()`; `await Promise.resolve()`; check; release; `await out` | before release `authApi.logout` not called; after, called once; `accessToken()` `null` |
 
   Existing restore tests 3, 4, 4b must stay green after `restoreSession` switches to `refreshAccessToken()`.
-- [ ] **Step 2: Red, implement, green.** Prove S3: temporarily replace `??=` with `=` → S3 red. Restore.
-- [ ] **Step 3: Interceptor tests** in the `session end` block, or a new `describe('refresh', ...)` with the same setup. Add `refreshAccessToken: vi.fn()` to the fake store. After flushing the first `401`, the retry is sent only after the Promise settles: `await new Promise((resolve) => setTimeout(resolve))` before `expectOne` (same reason as in Task 2 of the previous slice).
+- [x] **Step 2: Red, implement, green.** Prove S3: temporarily replace `??=` with `=` → S3 red. Restore.
+- [x] **Step 3: Interceptor tests** in the `session end` block, or a new `describe('refresh', ...)` with the same setup. Add `refreshAccessToken: vi.fn()` to the fake store. After flushing the first `401`, the retry is sent only after the Promise settles: `await new Promise((resolve) => setTimeout(resolve))` before `expectOne` (same reason as in Task 2 of the previous slice).
 
   | # | Given | Then |
   |---|---|---|
@@ -268,9 +269,11 @@ AuthStore.refreshAccessToken(): Promise<string>   // shared while in flight; rej
   | I3 | `refreshAccessToken` rejects with `401 AUTH_005` | `clearSession`; `navigate` with `reason: 'expired'`; `caught.error.code` is `'AUTH_003'` (the original) |
   | I8 | `/api/auth/logout` → `401 AUTH_003`, `refreshAccessToken` → `'new'` | the logout request is re-sent with `Bearer new` |
   | I9 | `refreshAccessToken` rejects with `403 AUTH_007` | `navigate` with `reason: 'disabled'` |
+  | I11 | as I1, retried request → `500` | `clearSession` and `navigate` not called; `caught.status` is `500` |
+  | I12 | token in the store; `it.each`: `/api/auth/login`, `/api/auth/refresh` | the request has no `Authorization` header (added after the browser check) |
 
-- [ ] **Step 4: Red, implement, green.** Prove I2: temporarily remove the `catchError` inside `switchMap` → I2 fails (the session is not ended). Restore.
-- [ ] **Step 5: Full suite green** (39), commit:
+- [x] **Step 4: Red, implement, green.** Prove I2: temporarily remove the `catchError` inside `switchMap` → I2 fails (the session is not ended). Restore.
+- [x] **Step 5: Full suite green** (40), commit:
 
 ```bash
 git add src/app/auth/auth-store.ts src/app/auth/auth-store.spec.ts src/app/auth/auth-interceptor.ts src/app/auth/auth-interceptor.spec.ts
@@ -283,13 +286,13 @@ git commit -m "feat(auth): refresh the access token once on AUTH_003 and retry"
 
 Unit tests set inputs directly and fake the store, so they cannot prove the `app.config.ts` wiring or the real cookie flow.
 
-- [ ] Backend running; frontend `npx ng serve`; DevTools open (Network, Application › Cookies).
+- [x] Backend running; frontend `npx ng serve`; DevTools open (Network, Application › Cookies).
   1. Logged out, open `/` → URL becomes `/login?returnUrl=%2F`. Log in → back on `/`.
   2. Open `/login?reason=disabled` → the disabled message. `/login?reason=expired` → the expired message.
   3. Click Logout → `/login`; `POST /api/auth/logout` `204`; `refresh_token` gone from Cookies. Reload, then open `/` → redirected to `/login?returnUrl=%2F` (the session did not come back).
   4. *(Task 4 only)* Restart the backend with a short access token: in IntelliJ's run configuration add the environment variable `APP_JWT_ACCESS_TOKEN_EXPIRATION=30s` (local only, never committed). Log in, wait 30 s without reloading (a reload goes through `restoreSession`, not the `AUTH_003` path), then click Logout. Network: `POST /api/auth/logout` `401 AUTH_003`, one `POST /api/auth/refresh` `200`, `POST /api/auth/logout` again `204`. Remove the variable afterwards.
-- [ ] Full suite: `npx ng test --watch=false` → expected 39 (31 if Task 4 was cut). Report PASS/FAIL/SKIP. `npx ng build` succeeds.
-- [ ] Spec: update the status line; if Task 4 was cut, move it to *Scope › Later*.
+- [x] Full suite: `npx ng test --watch=false` → expected 42 (31 if Task 4 was cut). Report PASS/FAIL/SKIP. `npx ng build` succeeds.
+- [x] Spec: update the status line; if Task 4 was cut, move it to *Scope › Later*.
 - [ ] Backend roadmap (`../taskflow-backend/fullstack_learning_roadmap.md`): mark the "26 Nov – 9 Dec" row done with the frontend PR number and the test count.
 - [ ] Push `feat/auth-refresh`, open one PR against `master`.
 

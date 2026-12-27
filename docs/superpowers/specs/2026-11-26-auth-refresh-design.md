@@ -1,7 +1,7 @@
 # Refresh on AUTH_003, session-end handling, logout and authGuard
 
 - Date: 2026-11-26
-- Status: approved, not started
+- Status: implemented 2026-12-27; 42 tests; browser check passed
 - Repository: `taskflow-frontend` (no backend change)
 - Builds on: `2026-10-04-auth-store-design.md`
 - Reviewed: design debated twice with Gemini 4 (`gemini-4-hydrogen-high`); two design defects found and fixed (see Decisions)
@@ -44,6 +44,7 @@ Backend contract (unchanged):
 ## Decisions
 
 1. **One spec, easy tasks first.** If the slice is not merged by 16 Dec (roadmap rule), task 4 (refresh) is cut.
+   The date passed; the user chose to build task 4 anyway.
 2. **Single in-flight refresh as a shared `Promise` in `AuthStore`.** Rotation makes a second concurrent
    `/refresh` fail with `AUTH_006` and log the user out wrongly. Rejected: the RxJS `BehaviorSubject` + flag pattern
    (state outside the store, harder to test); proactive refresh from the JWT `exp` (still needs the reactive path).
@@ -98,7 +99,7 @@ private
 inside `catchError` throws `NG0203`.
 
 ```
-send request with the current token
+send request with the current token (no token for /api/auth/login and /api/auth/refresh)
 on error:
   A. 401 AUTH_003, URL is not /api/auth/login or /api/auth/refresh
        → store.refreshAccessToken()
@@ -117,6 +118,9 @@ No "already retried" flag is needed: `next(...)` passes the request on to the re
 this interceptor, so a failed retry cannot trigger a second refresh.
 
 Scope rules:
+- No `Authorization` header on `/api/auth/login` and `/api/auth/refresh`. The backend's `JwtAuthenticationFilter` rejects
+  a bad Bearer token on public endpoints too, so an expired token would make `/refresh` fail before the cookie is
+  read. Found in the browser check; the unit tests missed it because they fake `refreshAccessToken`.
 - No refresh for `/api/auth/login` and `/api/auth/refresh` (a refresh of `/refresh` would loop).
 - No redirect for anything under `/api/auth/`. Its callers handle those errors; on startup `AUTH_004` means "not
   logged in", not "session expired".
@@ -170,7 +174,7 @@ A `<button type="button">Logout</button>`: `await store.logout()`, then `router.
 
 ## Tests
 
-About 24 new tests (counting `it.each` cases); suite from 15 to about 39.
+27 new tests (counting `it.each` cases); suite from 15 to 42.
 
 Error-handling tests for the interceptor use a **fake `AuthStore`**: `accessToken` and `isAuthenticated` as
 signals, `refreshAccessToken` and `clearSession` as `vi.fn()`; the fake `clearSession` sets `isAuthenticated` to
@@ -195,6 +199,8 @@ interceptor tests keep the real store.
 - I8. `/api/auth/logout` gets `AUTH_003` → refreshed and retried.
 - I9. Refresh rejects with `403 AUTH_007` → `reason=disabled`.
 - I10. Two concurrent `401 AUTH_002` → `navigate` called once.
+- I11. Retried request gets 500 → session kept, no navigation; the 500 reaches the caller.
+- I12. `/api/auth/login` and `/api/auth/refresh` (`it.each`) with a token in the store → no `Authorization` header.
 
 `authGuard`:
 - G1. Authenticated → `true`.
@@ -214,8 +220,8 @@ Browser check (task 5), because unit tests set inputs directly and cannot prove 
 1. Logged out, open `/` → `/login?returnUrl=%2F`; log in → back on `/`.
 2. Open `/login?reason=disabled` → the disabled message.
 3. Logout → `/login`; `POST /api/auth/logout` `204`; the `refresh_token` cookie is gone; reload stays logged out.
-4. With a short access-token lifetime on the backend (local config only, not committed): wait for expiry, trigger a
-   request → one `/refresh` `200`, the request retried `200`.
+4. With a short access-token lifetime on the backend (local config only, not committed): wait for expiry, click
+   Logout → `/logout` `401 AUTH_003`, one `/refresh` `200`, `/logout` retried `204`.
 
 ## Order of work
 
@@ -225,5 +231,5 @@ Browser check (task 5), because unit tests set inputs directly and cannot prove 
    Home's logged-out branch. Tests G1, G2, L2, L3, existing Login test updated.
 3. Session end: `clearSession()`, interceptor parts B and C, `Login` `reason`. Tests I4–I7, I10, L1.
 4. Refresh: `refreshAccessToken()`, `restoreSession()` reuses it, `logout()` awaits a pending refresh, interceptor
-   part A. Tests S3–S5, I1–I3, I8, I9. **Cut first if late.**
+   part A. Tests S3–S5, I1–I3, I8, I9, I11, I12.
 5. Browser check, full suite, build, PR.
