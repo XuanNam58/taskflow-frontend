@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { email, form, required, FormField, FormRoot } from '@angular/forms/signals';
 import { LoginRequest } from '../auth-api';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -13,6 +13,18 @@ import { Router } from '@angular/router';
 export class Login {
   private readonly authStore = inject(AuthStore);
   private readonly router = inject(Router);
+  readonly returnUrl = input<string>();
+  readonly reason = input<string>();
+  protected readonly reasonMessage = computed(() => {
+    switch (this.reason()) {
+      case 'expired':
+        return 'Your session has expired. Please log in again.';
+      case 'disabled':
+        return 'Your account has been disabled.';
+      default:
+        return undefined;
+    }
+  });
 
   loginModel = signal<LoginRequest>({
     email: '',
@@ -31,7 +43,8 @@ export class Login {
         action: async (field) => {
           try {
             await this.authStore.login(field().value());
-            await this.router.navigate(['/']);
+            const url = this.returnUrl();
+            await this.router.navigateByUrl(isSafe(url) ? url : '/');
             return;
           } catch (err) {
             if (err instanceof HttpErrorResponse && err.error?.code === 'AUTH_001') {
@@ -49,5 +62,15 @@ export class Login {
         },
       },
     },
+  );
+}
+
+function isSafe(url: string | undefined): url is string {
+  return (
+    url !== undefined &&
+    url.startsWith('/') &&
+    !url.startsWith('//') &&
+    !url.startsWith('/\\') &&
+    !url.startsWith('/login')
   );
 }

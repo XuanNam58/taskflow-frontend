@@ -8,19 +8,17 @@ describe('Login', () => {
   let component: Login;
   let fixture: ComponentFixture<Login>;
   let authStore: { login: ReturnType<typeof vi.fn> };
-  let navigate: ReturnType<typeof vi.spyOn>;
+  let navigateByUrl: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     authStore = { login: vi.fn() };
 
     await TestBed.configureTestingModule({
       imports: [Login],
-      providers: [{ provide: AuthStore, useValue: authStore },
-      provideRouter([])
-      ],
+      providers: [{ provide: AuthStore, useValue: authStore }, provideRouter([])],
     }).compileComponents();
 
-    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(Login);
     component = fixture.componentInstance;
     await fixture.whenStable();
@@ -47,7 +45,7 @@ describe('Login', () => {
     authStore.login.mockRejectedValue(
       new HttpErrorResponse({
         status: 401,
-        error: { code: 'AUTH_001' }
+        error: { code: 'AUTH_001' },
       }),
     );
 
@@ -59,7 +57,7 @@ describe('Login', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
       'Invalid email or password',
     );
-    expect(navigate).not.toHaveBeenCalled();
+    expect(navigateByUrl).not.toHaveBeenCalled();
   });
 
   it('should navigate home after a successful login', async () => {
@@ -72,6 +70,47 @@ describe('Login', () => {
     await fixture.whenStable();
 
     expect(authStore.login).toHaveBeenCalledWith({ email: 'test@example.com', password: 'valid' });
-    expect(navigate).toHaveBeenCalledWith(['/']);
+    expect(navigateByUrl).toHaveBeenCalledWith('/');
+  });
+
+  it('should navigate to returnUrl after a successful login', async () => {
+    const form: HTMLFormElement = fixture.nativeElement.querySelector('form');
+    fixture.componentRef.setInput('returnUrl', '/tasks');
+    await fixture.whenStable();
+
+    component.loginModel.set({ email: 'test@example.com', password: 'valid' });
+    authStore.login.mockResolvedValue(undefined);
+
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/tasks');
+  });
+
+  it.each(['//evil.com', '/login?reason=expired'])(
+    'should ignore unsafe returnUrl %s',
+    async (returnUrl) => {
+      const form: HTMLFormElement = fixture.nativeElement.querySelector('form');
+      fixture.componentRef.setInput('returnUrl', returnUrl);
+      await fixture.whenStable();
+
+      component.loginModel.set({ email: 'test@example.com', password: 'valid' });
+      authStore.login.mockResolvedValue(undefined);
+
+      form.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+
+      expect(navigateByUrl).toHaveBeenCalledWith('/');
+    },
+  );
+
+  it.each([
+    ['expired', 'Your session has expired'],
+    ['disabled', 'Your account has been disabled'],
+  ])('should show the %s message', async (reason, message) => {
+    fixture.componentRef.setInput('reason', reason);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('[role=status]').textContent).toContain(message);
   });
 });

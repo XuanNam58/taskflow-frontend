@@ -1,3 +1,6 @@
+@if (reasonMessage(); as message) {
+  <p role="status">{{ message }}</p>
+}
 <form [formRoot]="loginForm">
   <label for="email">Email</label>
   <input
