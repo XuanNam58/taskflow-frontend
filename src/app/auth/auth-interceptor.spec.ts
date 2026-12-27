@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import {
   HttpClient,
-  HttpContextToken,
   HttpErrorResponse,
   provideHttpClient,
   withInterceptors,
@@ -12,7 +11,6 @@ import { AuthStore } from './auth-store';
 import { User } from './auth-api';
 import { signal, Signal, WritableSignal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
-import { switchMap } from 'rxjs';
 
 describe('authInterceptor', () => {
   let store: AuthStore;
@@ -311,6 +309,16 @@ describe('refresh', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect((caught as HttpErrorResponse).status).toBe(500);
   });
+
+  it.each(['/api/auth/login', '/api/auth/refresh'])(
+    'should not send the access token to %s',
+    (url) => {
+      httpClient.post(url, null).subscribe();
+      const req = httpTesting.expectOne(url);
+
+      expect(req.request.headers.has('Authorization')).toBe(false);
+    },
+  );
 
   afterEach(() => {
     httpTesting.verify();
