@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import {
   HttpClient,
+  HttpContextToken,
   HttpErrorResponse,
   provideHttpClient,
   withInterceptors,
@@ -11,6 +12,7 @@ import { AuthStore } from './auth-store';
 import { User } from './auth-api';
 import { signal, Signal, WritableSignal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
+import { switchMap } from 'rxjs';
 
 describe('authInterceptor', () => {
   let store: AuthStore;
@@ -159,6 +161,155 @@ describe('session end', () => {
 
     expect(store.clearSession).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  afterEach(() => {
+    httpTesting.verify();
+  });
+});
+
+describe('refresh', () => {
+  let isAuthenticated: WritableSignal<boolean>;
+  let store: {
+    accessToken: Signal<string | null>;
+    isAuthenticated: WritableSignal<boolean>;
+    clearSession: ReturnType<typeof vi.fn>;
+    refreshAccessToken: ReturnType<typeof vi.fn>;
+  };
+  let httpTesting: HttpTestingController;
+  let httpClient: HttpClient;
+  let navigate: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    isAuthenticated = signal(true);
+    store = {
+      accessToken: signal<string | null>('old'),
+      isAuthenticated,
+      clearSession: vi.fn(() => isAuthenticated.set(false)),
+      refreshAccessToken: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AuthStore, useValue: store },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/tasks');
+    navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    httpTesting = TestBed.inject(HttpTestingController);
+    httpClient = TestBed.inject(HttpClient);
+  });
+
+  it('should retry with the new token on 401 AUTH_003', async () => {
+    let received: unknown;
+    store.refreshAccessToken.mockResolvedValue('new');
+    httpClient.get('/api/tasks').subscribe({ next: (d) => (received = d) });
+    httpTesting
+      .expectOne('/api/tasks')
+      .flush({ code: 'AUTH_003' }, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((r) => setTimeout(r));
+    const retry = httpTesting.expectOne('/api/tasks');
+
+    expect(retry.request.headers.get('Authorization')).toBe('Bearer new');
+
+    retry.flush({ id: 1 });
+    expect(received).toEqual({ id: 1 });
+  });
+
+  it('should clear session on the second expired access token', async () => {
+    store.refreshAccessToken.mockResolvedValue('new');
+    httpClient.get('/api/tasks').subscribe({ error: () => {} });
+    httpTesting
+      .expectOne('/api/tasks')
+      .flush({ code: 'AUTH_003' }, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((r) => setTimeout(r));
+    httpTesting
+      .expectOne('/api/tasks')
+      .flush({ code: 'AUTH_003' }, { status: 401, statusText: 'Unauthorized' });
+
+    expect(store.refreshAccessToken).toHaveBeenCalledOnce();
+    expect(store.clearSession).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { reason: 'expired', returnUrl: '/tasks' },
+    });
+  });
+
+  it('should clear session on expired refresh token', async () => {
+    let caught: unknown;
+    store.refreshAccessToken.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 401,
+        error: { code: 'AUTH_005' },
+      }),
+    );
+    httpClient.get('/api/tasks').subscribe({ error: (e) => (caught = e) });
+    httpTesting
+      .expectOne('/api/tasks')
+      .flush({ code: 'AUTH_003' }, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((r) => setTimeout(r));
+
+    expect(store.clearSession).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { reason: 'expired', returnUrl: '/tasks' },
+    });
+    expect((caught as HttpErrorResponse).error.code).toBe('AUTH_003');
+  });
+
+  it('should retry logout with the new token', async () => {
+    store.refreshAccessToken.mockResolvedValue('new');
+    httpClient.post('/api/auth/logout', null).subscribe();
+    httpTesting
+      .expectOne('/api/auth/logout')
+      .flush({ code: 'AUTH_003' }, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((r) => setTimeout(r));
+
+    const retry = httpTesting.expectOne('/api/auth/logout');
+
+    expect(retry.request.headers.get('Authorization')).toBe('Bearer new');
+  });
+
+  it('should clear session on disabled user', async () => {
+    store.refreshAccessToken.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 403,
+        error: { code: 'AUTH_007' },
+      }),
+    );
+    httpClient.get('/api/tasks').subscribe({ error: () => {} });
+    httpTesting
+      .expectOne('/api/tasks')
+      .flush({ code: 'AUTH_003' }, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((r) => setTimeout(r));
+
+    expect(store.clearSession).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { reason: 'disabled', returnUrl: '/tasks' },
+    });
+  });
+
+  it('should keep the session when the retried request failed with 500', async () => {
+    let caught: unknown;
+    store.refreshAccessToken.mockResolvedValue('new');
+    httpClient.get('/api/tasks').subscribe({
+      error: (e) => {
+        caught = e;
+      },
+    });
+    httpTesting
+      .expectOne('/api/tasks')
+      .flush({ code: 'AUTH_003' }, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((r) => setTimeout(r));
+    httpTesting
+      .expectOne('/api/tasks')
+      .flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+    expect(store.refreshAccessToken).toHaveBeenCalledOnce();
+    expect(store.clearSession).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect((caught as HttpErrorResponse).status).toBe(500);
   });
 
   afterEach(() => {

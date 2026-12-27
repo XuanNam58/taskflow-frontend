@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthStore } from './auth-store';
-import { AuthApi, User } from './auth-api';
-import { of, throwError } from 'rxjs';
+import { AccessTokenResponse, AuthApi, User } from './auth-api';
+import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 
 describe('AuthStore', () => {
@@ -21,7 +21,7 @@ describe('AuthStore', () => {
       login: vi.fn(),
       refresh: vi.fn(),
       me: vi.fn(),
-      logout: vi.fn()
+      logout: vi.fn(),
     };
     TestBed.configureTestingModule({
       providers: [{ provide: AuthApi, useValue: authApi }],
@@ -44,7 +44,6 @@ describe('AuthStore', () => {
     await expect(store.login(credentials)).rejects.toBeInstanceOf(HttpErrorResponse);
     expect(store.accessToken()).toBe(null);
     expect(store.isAuthenticated()).toBe(false);
-
   });
 
   it('should set token and user after a successful refresh', async () => {
@@ -92,6 +91,55 @@ describe('AuthStore', () => {
     authApi.logout.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
     await expect(store.logout()).resolves.toBeUndefined();
     expect(store.currentUser()).toBe(null);
+    expect(store.accessToken()).toBe(null);
+  });
+
+  it('should refresh once when multiple refresh calls are made concurrently', async () => {
+    const pending = new Subject<AccessTokenResponse>();
+    authApi.refresh.mockReturnValue(pending);
+
+    const p1 = store.refreshAccessToken();
+    const p2 = store.refreshAccessToken();
+
+    pending.next({ accessToken: 'new' });
+    pending.complete();
+
+    expect(authApi.refresh).toHaveBeenCalledOnce();
+    expect(await p1).toBe('new');
+    expect(await p2).toBe('new');
+    expect(p1).toBe(p2);
+    expect(store.accessToken()).toBe('new');
+  });
+
+  it('should not clear state after a failed refresh', async () => {
+    authApi.login.mockReturnValue(of({ accessToken: 'token' }));
+    authApi.me.mockReturnValue(of(user));
+    const error = new HttpErrorResponse({ status: 401, error: { code: 'AUTH_005' } });
+    authApi.refresh.mockReturnValue(throwError(() => error));
+
+    await store.login(credentials);
+
+    await expect(store.refreshAccessToken()).rejects.toBe(error);
+    expect(store.currentUser()).toEqual(user);
+  });
+
+  it('should wait for the refresh to complete before logging out', async () => {
+    const pending = new Subject<AccessTokenResponse>();
+    authApi.logout.mockReturnValue(of(undefined));
+    authApi.refresh.mockReturnValue(pending);
+    const refresh = store.refreshAccessToken();
+
+    const out = store.logout();
+    await Promise.resolve();
+
+    expect(authApi.logout).not.toHaveBeenCalled();
+
+    pending.next({ accessToken: 'new' });
+    pending.complete();
+
+    await refresh;
+    await out;
+    expect(authApi.logout).toHaveBeenCalledOnce();
     expect(store.accessToken()).toBe(null);
   });
 });
