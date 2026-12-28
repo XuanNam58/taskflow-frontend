@@ -310,7 +310,7 @@ describe('refresh', () => {
     expect((caught as HttpErrorResponse).status).toBe(500);
   });
 
-  it.each(['/api/auth/login', '/api/auth/refresh'])(
+  it.each(['/api/auth/login', '/api/auth/refresh', '/api/auth/register'])(
     'should not send the access token to %s',
     (url) => {
       httpClient.post(url, null).subscribe();

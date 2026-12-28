@@ -17,6 +17,12 @@ export interface User {
   username: string;
 }
 
+export interface RegisterRequest {
+  email: string;
+  username: string;
+  password: string;
+}
+
 @Service()
 export class AuthApi {
   private readonly http = inject(HttpClient);
@@ -35,5 +41,9 @@ export class AuthApi {
 
   logout(): Observable<void> {
     return this.http.post<void>('/api/auth/logout', null);
+  }
+
+  register(request: RegisterRequest): Observable<User> {
+    return this.http.post<User>('/api/auth/register', request);
   }
 }
