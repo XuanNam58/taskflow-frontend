@@ -1,0 +1,48 @@
+<form [formRoot]="registerForm">
+  <label for="email">Email</label>
+  <input
+    id="email"
+    type="email"
+    autocomplete="email"
+    [formField]="registerForm.email"
+    [attr.aria-invalid]="registerForm.email().touched() && registerForm.email().invalid()"
+    aria-describedby="email-error"
+  />
+  @if (registerForm.email().touched() && registerForm.email().invalid()) {
+    <p id="email-error" role="alert">
+      {{ registerForm.email().errors()[0].message }}
+    </p>
+  }
+
+  <label for="username">Username</label>
+  <input
+    id="username"
+    type="text"
+    autocomplete="nickname"
+    [formField]="registerForm.username"
+    [attr.aria-invalid]="registerForm.username().touched() && registerForm.username().invalid()"
+    aria-describedby="username-error"
+  />
+  @if (registerForm.username().touched() && registerForm.username().invalid()) {
+    <p id="username-error" role="alert">
+      {{ registerForm.username().errors()[0].message }}
+    </p>
+  }
+
+  <label for="password">Password</label>
+  <input
+    id="password"
+    type="password"
+    autocomplete="new-password"
+    [formField]="registerForm.password"
+    [attr.aria-invalid]="registerForm.password().touched() && registerForm.password().invalid()"
+    aria-describedby="password-error"
+  />
+  @if (registerForm.password().touched() && registerForm.password().invalid()) {
+    <p id="password-error" role="alert">
+      {{ registerForm.password().errors()[0].message }}
+    </p>
+  }
+
+  <button [disabled]="registerForm().submitting()" type="submit">Register</button>
+</form>
