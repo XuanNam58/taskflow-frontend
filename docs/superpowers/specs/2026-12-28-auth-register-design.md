@@ -1,7 +1,7 @@
 # Register page
 
 - Date: 2026-12-28
-- Status: design approved 2026-12-28; not implemented
+- Status: implemented 2027-01-01; 58 tests; browser check passed
 - Repository: `taskflow-frontend` (the backend password limit is a separate PR, see Follow-ups)
 - Builds on: `2026-11-26-auth-refresh-design.md`
 - Roadmap target: merged by 10 Jan 2027
@@ -117,12 +117,12 @@ Same structure as `login.html`: `<label for>`, input with `[formField]`, then th
 - `autocomplete`: `email`, `nickname`, `new-password`. The username field is not `username`: `Login` identifies the
   user by email, so a password manager should not save the display name as the login.
 - The submit button reads `Register` and is disabled while submitting.
-- Below the form: "Already have an account?" and a `routerLink` to `/login`.
+- After the submit button: "Already have an account?" and a `routerLink` to `/login`.
 
 ### Login
 
 - `reason === 'registered'` → "Account created. Please log in."
-- Below the form: "No account yet?" and a `routerLink` to `/register`.
+- After the submit button: "No account yet?" and a `routerLink` to `/register`.
 
 ## Error handling
 

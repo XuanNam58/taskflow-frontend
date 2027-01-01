@@ -57,7 +57,7 @@ export interface RegisterRequest { email: string; username: string; password: st
 AuthApi.register(request: RegisterRequest): Observable<User>   // POST /api/auth/register
 ```
 
-- [ ] **Step 1: Write both tests.** `auth-api.spec.ts` has no HTTP setup yet: add `provideHttpClient()` and `provideHttpClientTesting()` as providers, and inject `HttpTestingController`.
+- [x] **Step 1: Write both tests.** `auth-api.spec.ts` has no HTTP setup yet: add `provideHttpClient()` and `provideHttpClientTesting()` as providers, and inject `HttpTestingController`.
 
   | # | Given | When | Then |
   |---|---|---|---|
@@ -65,9 +65,9 @@ AuthApi.register(request: RegisterRequest): Observable<User>   // POST /api/auth
   | I1 | a token in the store | `/api/auth/register` as a third value in the existing `it.each` of `should not send the access token to %s` | no `Authorization` header |
 
   Do not add it to the other `it.each` (`should not end the session…`): that rule already covers everything under `/api/auth/`.
-- [ ] **Step 2: Run, expect red.** A1: `register` does not exist. I1: `expected true to be false`. A1's type error can stop the whole test build, so write I1 first and see it red on its own.
-- [ ] **Step 3: Implement both. Green.** `isPublic` now compares three URLs. Keep it readable; an array with `includes` is enough.
-- [ ] **Step 4: Full suite green** (44), commit:
+- [x] **Step 2: Run, expect red.** A1: `register` does not exist. I1: `expected true to be false`. A1's type error can stop the whole test build, so write I1 first and see it red on its own.
+- [x] **Step 3: Implement both. Green.** `isPublic` now compares three URLs. Keep it readable; an array with `includes` is enough.
+- [x] **Step 4: Full suite green** (44), commit:
 
 ```bash
 git add src/app/auth/auth-api.ts src/app/auth/auth-api.spec.ts src/app/auth/auth-interceptor.ts src/app/auth/auth-interceptor.spec.ts
@@ -104,8 +104,8 @@ Built-in rules except `required` skip an empty value, so an empty field reports 
 - Template: same structure as `login.html`, plus the differences listed in the spec: `aria-invalid` only when touched **and** invalid, `autocomplete` values `email` / `nickname` / `new-password`, button text `Register`. Keep the ids `email`, `username`, `password` and `email-error`, `username-error`, `password-error`; the tests use them.
 - Route: path `register`, `loadComponent`, title `Register`, no guard.
 
-- [ ] **Step 1: Test setup** in `register.spec.ts`. Delete the generated `should create`; R1 covers it. Fake API: `authApi = { register: vi.fn().mockReturnValue(of(user)) }` with `{ provide: AuthApi, useValue: authApi }`, plus `provideRouter([])`. Spy `Router.navigate` with `mockResolvedValue(true)`; Task 3 needs it.
-- [ ] **Step 2: Write the tests.**
+- [x] **Step 1: Test setup** in `register.spec.ts`. Delete the generated `should create`; R1 covers it. Fake API: `authApi = { register: vi.fn().mockReturnValue(of(user)) }` with `{ provide: AuthApi, useValue: authApi }`, plus `provideRouter([])`. Spy `Router.navigate` with `mockResolvedValue(true)`; Task 3 needs it.
+- [x] **Step 2: Write the tests.**
 
   | # | Given | When | Then |
   |---|---|---|---|
@@ -126,12 +126,12 @@ Built-in rules except `required` skip an empty value, so an empty field reports 
   | password | `'ế'.repeat(25)` | Password is too long |
 
   Hint: `component.registerModel.set({ ...valid, [field]: value })`. Replacing only one field is what proves the message comes from that field's rule.
-- [ ] **Step 3: Run, expect red**, then implement the form until R1 and R2 are green. Add rules one at a time and watch which cases turn green.
-- [ ] **Step 4: Prove R2, one break at a time, restoring after each.**
+- [x] **Step 3: Run, expect red**, then implement the form until R1 and R2 are green. Add rules one at a time and watch which cases turn green.
+- [x] **Step 4: Prove R2, one break at a time, restoring after each.**
   - Remove `pattern` from username → only the three-spaces username case is red.
   - Replace your byte check with `maxLength(path.password, 72, { message: 'Password is too long' })` → only the `ế` case is red. That case is the reason the rule counts bytes.
-- [ ] **Step 5: Add the route.** Run `npx ng serve`, open `/register`, press Register on the empty form: three messages. No backend needed.
-- [ ] **Step 6: Full suite green** (53), `npx ng build` succeeds, commit:
+- [x] **Step 5: Add the route.** Run `npx ng serve`, open `/register`, press Register on the empty form: three messages. No backend needed.
+- [x] **Step 6: Full suite green** (53), `npx ng build` succeeds, commit:
 
 ```bash
 git add src/app/auth/register/register.ts src/app/auth/register/register.html src/app/auth/register/register.spec.ts src/app/app.routes.ts
@@ -162,9 +162,9 @@ Keep the two outcomes apart. `try/catch` is about "did the API accept it?". Navi
 - `USER_001` → "Email already exists" on `field.email`. `USER_002` → "Username already exists" on `field.username`. Anything else → `console.error(err)` and a form-level "Unknown error", rendered like the form-level error in `login.html`.
 - Success → `router.navigate(['/login'], { queryParams: { reason: 'registered' } })`, after the `try/catch`.
 - `Login`: `reason() === 'registered'` → `Account created. Please log in.`
-- Links below each form with `routerLink`: "Already have an account?" → `/login`; "No account yet?" → `/register`. Put meaningful text inside the link itself (`Log in`, `Create an account`), because screen readers can list links without the text around them.
+- Links after each submit button with `routerLink`: "Already have an account?" → `/login`; "No account yet?" → `/register`. Put meaningful text inside the link itself (`Log in`, `Create an account`), because screen readers can list links without the text around them.
 
-- [ ] **Step 1: Write the tests.** To make the fake API fail: `authApi.register.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'USER_001' } })))`.
+- [x] **Step 1: Write the tests.** To make the fake API fail: `authApi.register.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'USER_001' } })))`.
 
   | # | Given | When | Then |
   |---|---|---|---|
@@ -173,10 +173,10 @@ Keep the two outcomes apart. `try/catch` is about "did the API accept it?". Navi
   | R5 | API fails with status `500`, code `COMMON_001` | submit | exactly one alert, "Unknown error"; none of the three `#…-error` elements exists; `navigate` not called |
   | L1 | `['registered', 'Account created']` as a new case in the `it.each` of `should show the %s message` in `login.spec.ts` | — | `[role="status"]` contains it |
 
-- [ ] **Step 2: Run, expect red.** R4 fails only on `navigate`: the API call already works from Task 2, and the values are the smallest username and largest password that must pass.
-- [ ] **Step 3: Implement `Register`. Green.** Prove R3: temporarily remove `fieldTree` from both errors → both R3 cases red, because the message moves to form level. Restore.
-- [ ] **Step 4: Implement the `Login` message (L1 green) and both links.** `RouterLink` goes into each component's `imports`.
-- [ ] **Step 5: Full suite green** (58), `npx ng build` succeeds, commit:
+- [x] **Step 2: Run, expect red.** R4 fails only on `navigate`: the API call already works from Task 2, and the values are the smallest username and largest password that must pass.
+- [x] **Step 3: Implement `Register`. Green.** Prove R3: temporarily remove `fieldTree` from both errors → both R3 cases red, because the message moves to form level. Restore.
+- [x] **Step 4: Implement the `Login` message (L1 green) and both links.** `RouterLink` goes into each component's `imports`.
+- [x] **Step 5: Full suite green** (58), `npx ng build` succeeds, commit:
 
 ```bash
 git add src/app/auth/register/register.ts src/app/auth/register/register.html src/app/auth/register/register.spec.ts src/app/auth/login/login.ts src/app/auth/login/login.html src/app/auth/login/login.spec.ts
@@ -189,14 +189,14 @@ git commit -m "feat(auth): show register errors on their fields and confirm on l
 
 Unit tests fake the API and never follow a route, so they cannot prove the real contract, the lazy route or the links.
 
-- [ ] Backend running (`APP_JWT_SECRET` set, PostgreSQL up); frontend `npx ng serve`; DevTools › Network open.
+- [x] Backend running (`APP_JWT_SECRET` set, PostgreSQL up); frontend `npx ng serve`; DevTools › Network open.
   1. Open `/login`, follow the link to `/register`, register a new account → `POST /api/auth/register` `201`, `/login?reason=registered` with the message. Log in → Home shows the username.
   2. Log out. Register again with the same email → `409`, error under email. Change the email → the error disappears.
   3. New email, same username → `409`, error under username.
   4. Paste a 120-character password → "Password is too long"; submitting sends no request.
   5. Restart the backend with `APP_JWT_ACCESS_TOKEN_EXPIRATION=30s` (local only, never committed). Log in, open `/register`, wait 30 s without reloading, register a new account → `201`; the request has no `Authorization` header. Remove the variable afterwards.
-- [ ] Full suite: `npx ng test --watch=false` → expected 58. Report PASS/FAIL/SKIP. `npx ng build` succeeds.
-- [ ] Spec: update the status line.
+- [x] Full suite: `npx ng test --watch=false` → expected 58. Report PASS/FAIL/SKIP. `npx ng build` succeeds.
+- [x] Spec: update the status line.
 - [ ] Backend roadmap (`../taskflow-backend/fullstack_learning_roadmap.md`): mark the "28 Dec – 10 Jan" row done with the PR number and test count; record the 72-byte password follow-up as a known defect.
 - [ ] Push `feat/auth-register`, open one PR against `master`.
 
