@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 
 const codeOf = (err: unknown): string | undefined =>
   err instanceof HttpErrorResponse ? err.error?.code : undefined;
-
+const publicApis = ['/api/auth/login', '/api/auth/refresh', '/api/auth/register'];
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const store = inject(AuthStore);
   const router = inject(Router);
@@ -23,7 +23,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     }
   };
   // The backend rejects an expired Bearer token even on public endpoints, so sending it would make /refresh fail.
-  const isPublic = req.url === '/api/auth/login' || req.url === '/api/auth/refresh';
+  const isPublic = publicApis.includes(req.url);
   const authReq =
     token && !isPublic ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
 
