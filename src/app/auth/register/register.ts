@@ -12,14 +12,17 @@ import {
   validate,
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router, RouterLink } from '@angular/router';
 
 @Component({
-  imports: [FormField, FormRoot],
+  imports: [FormField, FormRoot, RouterLink],
   selector: 'app-register',
   templateUrl: './register.html',
 })
 export class Register {
   private readonly authApi = inject(AuthApi);
+  private readonly router = inject(Router);
 
   registerModel = signal<RegisterRequest>({
     email: '',
@@ -54,7 +57,30 @@ export class Register {
     {
       submission: {
         action: async (field) => {
-          await firstValueFrom(this.authApi.register(field().value()));
+          try {
+            await firstValueFrom(this.authApi.register(field().value()));
+          } catch (err) {
+            if (err instanceof HttpErrorResponse && err.error?.code === 'USER_001') {
+              return {
+                kind: 'server',
+                message: 'Email already exists',
+                fieldTree: field.email,
+              };
+            } else if (err instanceof HttpErrorResponse && err.error?.code === 'USER_002') {
+              return {
+                kind: 'server',
+                message: 'Username already exists',
+                fieldTree: field.username,
+              };
+            }
+            console.error(err);
+            return {
+              kind: 'server',
+              message: 'Unknown error',
+            };
+          }
+          await this.router.navigate(['/login'], { queryParams: { reason: 'registered' } });
+          return;
         },
       },
     },

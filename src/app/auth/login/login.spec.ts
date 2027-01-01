@@ -107,6 +107,7 @@ describe('Login', () => {
   it.each([
     ['expired', 'Your session has expired'],
     ['disabled', 'Your account has been disabled'],
+    ['registered', 'Account created'],
   ])('should show the %s message', async (reason, message) => {
     fixture.componentRef.setInput('reason', reason);
     await fixture.whenStable();

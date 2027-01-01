@@ -3,10 +3,10 @@ import { email, form, required, FormField, FormRoot } from '@angular/forms/signa
 import { LoginRequest } from '../auth-api';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthStore } from '../auth-store';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 @Component({
-  imports: [FormField, FormRoot],
+  imports: [FormField, FormRoot, RouterLink],
   selector: 'app-login',
   templateUrl: './login.html',
 })
@@ -21,6 +21,8 @@ export class Login {
         return 'Your session has expired. Please log in again.';
       case 'disabled':
         return 'Your account has been disabled.';
+      case 'registered':
+        return 'Account created. Please log in.';
       default:
         return undefined;
     }

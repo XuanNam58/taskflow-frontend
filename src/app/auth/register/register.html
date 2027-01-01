@@ -44,5 +44,11 @@
     </p>
   }
 
+  @if (registerForm().errors().length > 0) {
+    <p role="alert">
+      {{ registerForm().errors()[0].message }}
+    </p>
+  }
   <button [disabled]="registerForm().submitting()" type="submit">Register</button>
+  <p>Already have an account? <a routerLink="/login">Log in</a></p>
 </form>
